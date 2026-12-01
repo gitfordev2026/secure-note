@@ -1,0 +1,3 @@
+module.exports=[60826,t=>{"use strict";var e=t.i(48457);let r="noteapp_csrf";async function n(){try{let t=await (0,e.cookies)();return t.get(r)?.value??null}catch{return null}}t.s(["w",0,r,"j",0,function(){return Array.from(crypto.getRandomValues(new Uint8Array(32)),t=>t.toString(16).padStart(2,"0")).join("")},"o",0,n,"B",0,function(t,e){t.headers.set("Set-Cookie",`${r}=${e}; Path=/; SameSite=Lax; Secure; HttpOnly; Max-Age=86400`)},"E",0,function(t,e){let r=t.get("x-csrf-token");return e&&r?e!==r?{valid:!1,error:"CSRF token mismatch"}:{valid:!0}:{valid:!1,error:"CSRF token missing"}}])}];
+
+//# sourceMappingURL=src_lib_csrf_ts_0z96vjn13p6sa._.js.map

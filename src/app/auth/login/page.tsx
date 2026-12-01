@@ -3,14 +3,14 @@
 import * as React from "react";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Mail, Lock, ArrowRight } from "lucide-react";
+import { signIn } from "next-auth/react";
+import { ArrowRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import Link from "next/link";
-import { useCsrf } from "@/hooks/use-csrf";
 
 interface LoginFormValues {
   email: string;
@@ -20,7 +20,6 @@ interface LoginFormValues {
 
 export default function LoginPage() {
   const router = useRouter();
-  const { token: csrfToken, loading: csrfLoading, refresh: refreshCsrf } = useCsrf();
   const [form, setForm] = React.useState<LoginFormValues>({ email: "", password: "", rememberMe: false });
   const [loading, setLoading] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
@@ -31,27 +30,27 @@ export default function LoginPage() {
     setLoading(true);
 
     try {
-      const headers: Record<string, string> = { "Content-Type": "application/json" };
-      if (csrfToken) {
-        headers["x-csrf-token"] = csrfToken;
-      }
-
-      const res = await fetch("/api/auth/login", {
-        method: "POST",
-        headers,
-        body: JSON.stringify(form),
+      const result = await signIn("credentials", {
+        email: form.email,
+        password: form.password,
+        rememberMe: form.rememberMe ? "true" : "false",
+        redirect: false,
+        callbackUrl: "/dashboard",
       });
-      const data = await res.json();
 
-      if (!res.ok) {
-        // Refresh CSRF token on error in case it was invalidated
-        refreshCsrf();
-        setError(data.error || "Login failed");
+      if (result?.error) {
+        setError(result.error);
         setLoading(false);
         return;
       }
 
-      router.push(data.redirectTo || "/dashboard");
+      if (result?.ok) {
+        router.push("/dashboard");
+        return;
+      }
+
+      // If we get here without a clear result, push to dashboard
+      router.push("/dashboard");
     } catch {
       setError("An unexpected error occurred");
       setLoading(false);
@@ -71,14 +70,14 @@ export default function LoginPage() {
           <form onSubmit={handleSubmit} className="space-y-4">
             <div className="space-y-2">
               <Label htmlFor="email">Email</Label>
-              <Input id="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} type="email" required />
+              <Input id="email" name="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} type="email" required />
             </div>
             <div className="space-y-2">
               <Label htmlFor="password">Password</Label>
-              <Input id="password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} type="password" required />
+              <Input id="password" name="password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} type="password" required />
             </div>
             <div className="flex items-center gap-2">
-              <Checkbox id="rememberMe" checked={form.rememberMe} onCheckedChange={(v) => setForm({ ...form, rememberMe: v })} defaultChecked />
+              <Checkbox id="rememberMe" name="rememberMe" checked={form.rememberMe} onCheckedChange={(v) => setForm({ ...form, rememberMe: v })} defaultChecked />
               <Label htmlFor="rememberMe" className="text-sm text-muted-foreground">Remember me</Label>
             </div>
             {error && (
@@ -89,12 +88,7 @@ export default function LoginPage() {
                 Forgot password?
               </Link>
             </div>
-            {csrfLoading && (
-              <div className="flex items-center justify-center py-2">
-                <span className="text-xs text-muted-foreground">Initializing security...</span>
-              </div>
-            )}
-            <Button type="submit" className="w-full" disabled={loading || !csrfToken || csrfLoading}>
+            <Button type="submit" className="w-full" disabled={loading}>
               {loading ? "Signing in..." : "Sign in"}
               <ArrowRight className="ml-2 h-4 w-4" />
             </Button>

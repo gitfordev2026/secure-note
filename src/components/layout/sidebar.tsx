@@ -1,12 +1,13 @@
 "use client";
 
 import * as React from "react";
-import { Sun, Moon, Settings, LogOut, ShieldCheck, Users, FileText, LayoutDashboard, Pin, Archive, Menu, X } from "lucide-react";
+import { Sun, Moon, Settings, LogOut, ShieldCheck, Users, FileText, LayoutDashboard, Pin, Archive, Menu, X, Monitor, Coffee, Contrast } from "lucide-react";
 import Link from "next/link";
 import { useTheme } from "next-themes";
 import { usePathname } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { signOut } from "next-auth/react";
 
 interface SidebarProps {
   isAdmin?: boolean;
@@ -72,13 +73,14 @@ export function Sidebar({ isAdmin = false }: SidebarProps) {
       <div className="p-4 border-t border-input">
         <ThemeToggle />
         <div className="mt-4">
-          <Link
-            href="/login"
-            className="flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-muted-foreground hover:bg-accent hover:text-foreground transition-colors"
+          <Button
+            variant="ghost"
+            className="flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-muted-foreground hover:bg-accent hover:text-foreground transition-colors w-full justify-start"
+            onClick={() => signOut({ callbackUrl: "/login" })}
           >
             <LogOut className="h-5 w-5" />
             Logout
-          </Link>
+          </Button>
         </div>
       </div>
     </aside>
@@ -86,18 +88,44 @@ export function Sidebar({ isAdmin = false }: SidebarProps) {
 }
 
 function ThemeToggle() {
-  const { theme, setTheme } = useTheme();
+  const { theme, setTheme, resolvedTheme } = useTheme();
+
+  const themes = [
+    { value: "system", label: "System", icon: <Monitor className="h-4 w-4" /> },
+    { value: "light", label: "Light", icon: <Sun className="h-4 w-4" /> },
+    { value: "dark", label: "Dark", icon: <Moon className="h-4 w-4" /> },
+    { value: "sepia", label: "Sepia", icon: <Coffee className="h-4 w-4" /> },
+    { value: "high-contrast", label: "High Contrast", icon: <Contrast className="h-4 w-4" /> },
+  ] as const;
+
   return (
-    <button
-      onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
-      className="w-full flex items-center justify-between rounded-lg px-3 py-2 text-sm font-medium text-muted-foreground hover:bg-accent hover:text-foreground transition-colors border border-input"
-    >
-      <div className="flex items-center gap-2">
-        {theme === "dark" ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4" />}
-        <span>{theme === "dark" ? "Dark mode" : "Light mode"}</span>
+    <div className="w-full">
+      <div className="flex items-center justify-between rounded-lg px-3 py-2 text-sm font-medium text-muted-foreground hover:bg-accent hover:text-foreground transition-colors border border-input cursor-pointer"
+        onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
+      >
+        <div className="flex items-center gap-2">
+          {resolvedTheme === "dark" ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4" />}
+          <span>{theme === "system" ? `System (${resolvedTheme})` : theme}</span>
+        </div>
+        <span className="ml-auto text-xs opacity-50">{isAdminBadge}</span>
       </div>
-      <span className="ml-auto text-xs opacity-50">{isAdminBadge}</span>
-    </button>
+      <div className="mt-2 grid grid-cols-2 gap-2">
+        {themes.map((t) => (
+          <button
+            key={t.value}
+            onClick={() => setTheme(t.value)}
+            className={`flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors border ${
+              theme === t.value
+                ? "bg-primary text-primary-foreground border-primary"
+                : "text-muted-foreground hover:bg-accent hover:text-foreground border-input"
+            }`}
+          >
+            {t.icon}
+            <span>{t.label}</span>
+          </button>
+        ))}
+      </div>
+    </div>
   );
 }
 
@@ -125,9 +153,6 @@ export function TopBar({ isAdmin = false }: { isAdmin?: boolean }) {
           <button className="text-muted-foreground hover:text-foreground hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm font-medium bg-background border border-input">
             <Sun className="h-4 w-4" /> Light
           </button>
-          <Link href="/login" className="hidden sm:flex">
-            <Button variant="outline" size="sm">Sign in</Button>
-          </Link>
         </div>
       </div>
     </header>

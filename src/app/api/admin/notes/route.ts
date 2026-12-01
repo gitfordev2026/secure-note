@@ -3,12 +3,51 @@ export const runtime = "nodejs";
 import { NextResponse } from "next/server";
 import { requireAdmin } from "@/server/auth";
 import { createDb } from "@/db/connection";
-import { notes, users } from "@/db/schema";
-import { eq, and, or, ilike, count, desc } from "drizzle-orm";
+import { notes, users, noteTags } from "@/db/schema";
+import { eq, and, or, ilike, count, desc, inArray } from "drizzle-orm";
 import { buildSearchPattern } from "@/lib/utils";
+import { getDBBinding, getSessionSecret } from "@/lib/cloudflare-env";
 
-interface RouteParams {
-  params: Promise<{ id: string }>;
+async function getTagsForNotes(db: any, noteIds: string[]): Promise<Map<string, string[]>> {
+  if (noteIds.length === 0) return new Map();
+
+  const tagRows = await db
+    .select({ noteId: noteTags.noteId, tag: noteTags.tag })
+    .from(noteTags)
+    .where(inArray(noteTags.noteId, noteIds));
+
+  const tagMap = new Map<string, string[]>();
+  for (const row of tagRows) {
+    const existing = tagMap.get(row.noteId) || [];
+    existing.push(row.tag);
+    tagMap.set(row.noteId, existing);
+  }
+  return tagMap;
+}
+
+function formatNote(r: any, ownerMap: Record<string, any>, tagMap?: Map<string, string[]>) {
+  const tags = tagMap?.get(r.id)
+    || (r.tags ? JSON.parse(r.tags) : []);
+
+  return {
+    id: r.id,
+    title: r.title,
+    content: r.content,
+    category: r.category,
+    tags,
+    isPinned: Boolean(r.isPinned),
+    isArchived: Boolean(r.isArchived),
+    createdAt: r.createdAt,
+    updatedAt: r.updatedAt,
+    user: ownerMap[r.userId] || { name: "Unknown", email: "—" },
+  };
+}
+
+function getDbEnv() {
+  return {
+    DB: getDBBinding(),
+    SESSION_SECRET: getSessionSecret(),
+  };
 }
 
 export async function GET(request: Request) {
@@ -21,10 +60,7 @@ export async function GET(request: Request) {
     const userId = searchParams.get("userId") || undefined;
     const category = searchParams.get("category") || undefined;
 
-    const db = createDb({
-      DB: (process.env as any).DB,
-      SESSION_SECRET: process.env.SESSION_SECRET || "",
-    });
+    const db = createDb(getDbEnv());
 
     const offset = (page - 1) * pageSize;
     const conditions = [];
@@ -51,24 +87,15 @@ export async function GET(request: Request) {
 
     // Fetch owner names
     const userIds = [...new Set(rows.map((r: any) => r.userId))];
-    const ownerRows = await db.select().from(users).where(userIds.length ? eq(users.id, userIds[0]) : eq(users.id, "none"));
-    // simpler: fetch all owners
-    const allOwners = await db.select().from(users);
-    const ownerMap = Object.fromEntries(allOwners.map((o: any) => [o.id, { name: o.name, email: o.email }]));
+    const ownerRows = await db.select().from(users).where(userIds.length ? inArray(users.id, userIds) : eq(users.id, "none"));
+    const ownerMap = Object.fromEntries(ownerRows.map((o: any) => [o.id, { name: o.name, email: o.email }]));
+
+    // Fetch tags for these notes
+    const noteIds = rows.map((r) => r.id);
+    const tagMap = await getTagsForNotes(db, noteIds);
 
     return NextResponse.json({
-      notes: rows.map((r: any) => ({
-        id: r.id,
-        title: r.title,
-        content: r.content,
-        category: r.category,
-        tags: r.tags ? JSON.parse(r.tags) : [],
-        isPinned: Boolean(r.isPinned),
-        isArchived: Boolean(r.isArchived),
-        createdAt: r.createdAt,
-        updatedAt: r.updatedAt,
-        user: ownerMap[r.userId] || { name: "Unknown", email: "—" },
-      })),
+      notes: rows.map((r: any) => formatNote(r, ownerMap, tagMap)),
       pagination: { page, pageSize, total, totalPages: Math.ceil(total / pageSize) },
     });
   } catch (e: any) {

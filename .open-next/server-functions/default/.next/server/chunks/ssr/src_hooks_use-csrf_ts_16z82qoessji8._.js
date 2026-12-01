@@ -1,0 +1,3 @@
+module.exports=[36323,a=>{"use strict";var b=a.i(30520);a.s(["f",0,function(){let[a,c]=b.useState({token:null,loading:!0,error:null}),d=b.useCallback(async()=>{try{let a=await fetch("/api/csrf-token",{method:"GET",credentials:"include"});if(!a.ok)throw Error("Failed to fetch CSRF token");let b=await a.json();c({token:b.csrfToken,loading:!1,error:null})}catch(a){c({token:null,loading:!1,error:a.message||"Unknown error"})}},[]);return b.useEffect(()=>{d()},[d]),{token:a.token,loading:a.loading,error:a.error,refresh:d}}])}];
+
+//# sourceMappingURL=src_hooks_use-csrf_ts_16z82qoessji8._.js.map

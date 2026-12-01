@@ -1,0 +1,3 @@
+module.exports=[73638,e=>{"use strict";e.s(["f",0,function(e,r=!1){if(r){if(!e)return e;let r=e.replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi,"");return(r=(r=(r=(r=(r=(r=r.replace(/\s+on\w+\s*=\s*("[^"]*"|'[^']*'|\S+)/gi,"")).replace(/javascript:/gi,"")).replace(/vbscript:/gi,"")).replace(/<img[^>]*src\s*=\s*["']data:/gi,"")).replace(/\s+style\s*=\s*("[^"]*"|'[^']*'|\S+)/gi,"")).replace(/<(iframe|object|embed|applet|form|input|button|select|textarea|link|meta|base)[^>]*>/gi,"")).replace(/<(\w+)([^>]*on\w+[^>]*)>/gi,"<$1$2>")}return e.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#039;")}])}];
+
+//# sourceMappingURL=src_lib_sanitize_ts_0bk8qmr3s93_5._.js.map

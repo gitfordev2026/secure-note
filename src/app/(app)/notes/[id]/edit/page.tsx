@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { useRouter } from "next/navigation";
 import { getNoteByIdAction, updateNoteAction } from "@/server/actions/notes";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -18,6 +19,7 @@ interface NoteParams {
 }
 
 export default function EditNotePage({ params }: NoteParams) {
+  const router = useRouter();
   const [note, setNote] = React.useState<any>(null);
   const [loading, setLoading] = React.useState(true);
   const [title, setTitle] = React.useState("");
@@ -34,14 +36,14 @@ export default function EditNotePage({ params }: NoteParams) {
     error?: string;
   }>({ loading: false, result: null, error: undefined });
 
-  const id = React.useMemo(() => {
-    return "";
-  }, []);
+  // Get the note ID synchronously for links
+  const [currentId, setCurrentId] = React.useState("");
 
   React.useEffect(() => {
     let cancelled = false;
     (async () => {
       const p = await params;
+      setCurrentId(p.id);
       const res = await getNoteByIdAction(p.id);
       if (cancelled) return;
       if (res.error) {
@@ -55,6 +57,8 @@ export default function EditNotePage({ params }: NoteParams) {
       setContent(n.content);
       setCategory(n.category || "");
       setTags(Array.isArray(n.tags) ? n.tags.join(", ") : (n.tags || ""));
+      setIsPinned(n.isPinned);
+      setIsArchived(n.isArchived);
       setLoading(false);
     })();
     return () => { cancelled = true; };
@@ -80,6 +84,8 @@ export default function EditNotePage({ params }: NoteParams) {
     setIsPending(false);
     if (res.error) {
       setMessage({ type: "error", text: res.error });
+    } else if (res.success && res.note) {
+      router.push(`/notes/${res.note.id}`);
     } else {
       setMessage({ type: "success", text: "Note updated!" });
     }
@@ -153,7 +159,7 @@ export default function EditNotePage({ params }: NoteParams) {
   return (
     <div className="max-w-3xl mx-auto space-y-6">
       <div className="flex items-center justify-between">
-        <Link href={`/notes/${id}`}>
+        <Link href={`/notes/${currentId}`}>
           <Button variant="outline" size="sm" className="flex items-center gap-2">
             <ArrowLeft className="h-4 w-4" /> Back
           </Button>
@@ -316,7 +322,7 @@ export default function EditNotePage({ params }: NoteParams) {
           <Button type="submit" className="flex-1" disabled={isPending}>
             {isPending ? "Saving..." : "Save changes"}
           </Button>
-          <Link href={`/notes/${id}`}>
+          <Link href={`/notes/${currentId}`}>
             <Button variant="outline">Cancel</Button>
           </Link>
         </div>

@@ -5,14 +5,19 @@ import { requireAdmin } from "@/server/auth";
 import { createDb } from "@/db/connection";
 import { users, notes } from "@/db/schema";
 import { count, eq } from "drizzle-orm";
+import { getDBBinding, getSessionSecret } from "@/lib/cloudflare-env";
+
+function getDbEnv() {
+  return {
+    DB: getDBBinding(),
+    SESSION_SECRET: getSessionSecret(),
+  };
+}
 
 export async function GET() {
   try {
     await requireAdmin();
-    const db = createDb({
-      DB: (process.env as any).DB,
-      SESSION_SECRET: process.env.SESSION_SECRET || "",
-    });
+    const db = createDb(getDbEnv());
 
     const [totalUsers] = await db.select({ count: count() }).from(users);
     const [totalNotes] = await db.select({ count: count() }).from(notes);

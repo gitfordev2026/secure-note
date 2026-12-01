@@ -1,6 +1,9 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  // Disable Turbopack to avoid __name is not defined error on Cloudflare Workers
+  // @ts-expect-error - turbopack config not in types yet
+  turbopack: false,
   // Disable cacheComponents to avoid issues with Cloudflare Pages builds
   cacheComponents: false,
   partialPrefetching: false,

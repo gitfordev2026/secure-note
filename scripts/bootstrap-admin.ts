@@ -14,7 +14,7 @@
  * 3. Unset/rotate the bootstrap password immediately after
  */
 
-import { hashPassword } from "@/lib/auth";
+import { hashPassword } from "@/lib/crypto";
 import { createDb } from "@/db/connection";
 import { users } from "@/db/schema";
 import { eq } from "drizzle-orm";
@@ -48,7 +48,7 @@ export default {
     await db.insert(users).values({
       name,
       email,
-      passwordHash,
+      password: passwordHash, // Auth.js uses 'password' field
       role: "admin",
       status: "active",
     });

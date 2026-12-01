@@ -42,6 +42,7 @@ export default function SignupPage() {
         body: JSON.stringify(form),
       });
       const data = await res.json();
+      console.log('[Signup] API Response:', data);
 
       if (!res.ok) {
         // Refresh CSRF token on error in case it was invalidated
@@ -51,7 +52,12 @@ export default function SignupPage() {
         return;
       }
 
-      router.push("/dashboard");
+      console.log('[Signup] Redirecting to:', data.redirectTo || '/dashboard (fallback)');
+      if (data.redirectTo) {
+        router.push(data.redirectTo);
+      } else {
+        router.push("/dashboard");
+      }
     } catch {
       setError("An unexpected error occurred");
       setLoading(false);

@@ -28,11 +28,15 @@ const ALLOWED_PROTOCOLS = new Set(["http:", "https:", "mailto:"]);
 
 /**
  * Escape HTML special characters
+ * Uses pure JavaScript (no DOM APIs) for Cloudflare Workers compatibility
  */
 export function escapeHtml(text: string): string {
-  const div = document.createElement("div");
-  div.textContent = text;
-  return div.innerHTML;
+  return text
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#039;");
 }
 
 /**

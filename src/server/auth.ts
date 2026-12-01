@@ -1,13 +1,7 @@
 "use server";
 
-import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-
-import { validateSession, destroySession, rotateSession } from "@/lib/auth";
-import { clearSessionCookie } from "@/lib/session-cookies";
-import { createDb } from "@/db/connection";
-import { users } from "@/db/schema";
-import { eq } from "drizzle-orm";
+import { auth } from "@/lib/auth-config";
 
 export type SessionUser = {
   id: string;
@@ -17,37 +11,17 @@ export type SessionUser = {
   status: "active" | "disabled";
 };
 
-/** Get the authenticated user from the session cookie. Returns null if not authenticated. */
+/** Get the authenticated user from the session. Returns null if not authenticated. */
 export async function getCurrentUser(): Promise<SessionUser | null> {
-  const token = (await cookies()).get("noteapp_session")?.value;
-  if (!token) return null;
-
-  const env = {
-    DB: (process.env as any).DB,
-    SESSION_SECRET: process.env.SESSION_SECRET || "",
-  };
-
-  const result = await validateSession(env, token);
-  if (!result) {
-    clearSessionCookie();
-    return null;
-  }
-
-  // Session token rotation: if token is old, rotate it
-  if (result.needsRotation) {
-    try {
-      await rotateSession(env, token);
-    } catch {
-      // Ignore rotation errors - session is still valid
-    }
-  }
+  const session = await auth();
+  if (!session?.user || !session.user.id) return null;
 
   return {
-    id: result.user.id,
-    name: result.user.name,
-    email: result.user.email,
-    role: result.user.role as "user" | "admin",
-    status: result.user.status as "active" | "disabled",
+    id: session.user.id,
+    name: session.user.name || "",
+    email: session.user.email || "",
+    role: (session.user as any).role || "user",
+    status: (session.user as any).status || "active",
   };
 }
 
@@ -67,4 +41,9 @@ export async function requireAdmin(): Promise<SessionUser> {
     redirect("/dashboard");
   }
   return user;
+}
+
+/** Get session without redirecting. Useful for layouts. */
+export async function getSession() {
+  return await auth();
 }

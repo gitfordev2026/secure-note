@@ -1,31 +1,19 @@
 "use server";
 
-import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-
+import { signIn } from "@/lib/auth-config";
 import { loginSchema, type LoginInput } from "@/validations";
-import { verifyPassword, createSession } from "@/lib/auth";
-import { setSessionCookie } from "@/lib/session-cookies";
-import { createDb } from "@/db/connection";
-import { users } from "@/db/schema";
-import { eq } from "drizzle-orm";
 import { checkRateLimit, getClientIdentifier, rateLimiters } from "@/lib/rate-limit";
 
-const MAX_FAILED_ATTEMPTS = 5;
-const LOCKOUT_DURATION_MS = 15 * 60 * 1000; // 15 minutes
-
 export async function loginAction(formData: FormData) {
-  // Rate limiting: 5 requests per minute per IP
-  // Note: In Server Actions, we can't easily get the request object
-  // For now, we use email as identifier (less ideal but functional)
-  // Better approach: Use middleware or API route for rate limiting
+  // Rate limiting: 5 requests per minute per email
   const email = formData.get("email") as string;
   if (email) {
-    const rateLimitResult = checkRateLimit(email, rateLimiters.auth);
+    const rateLimitResult = await checkRateLimit(email, rateLimiters.auth);
     if (!rateLimitResult.allowed) {
       return {
         error: "Too many login attempts. Please try again later.",
-        retryAfter: rateLimitResult.retryAfter
+        retryAfter: rateLimitResult.retryAfter,
       };
     }
   }
@@ -43,84 +31,59 @@ export async function loginAction(formData: FormData) {
   }
 
   const { email: parsedEmail, password, rememberMe } = parsed.data;
+  const rememberMeStr = rememberMe ? "true" : "false";
 
-  const dbInst = createDb({
-    DB: (process.env as any).DB,
-    SESSION_SECRET: process.env.SESSION_SECRET || "",
-  });
+  try {
+    // Use Auth.js signIn with credentials provider
+    const result = await signIn("credentials", {
+      email: parsedEmail,
+      password,
+      rememberMe: rememberMeStr,
+      redirect: false,
+    });
 
-  const [user] = await dbInst
-    .select()
-    .from(users)
-    .where(eq(users.email, parsedEmail))
-    .limit(1);
-
-  // Always use same error message to prevent email enumeration
-  if (!user) {
-    return { error: "Invalid email or password" };
-  }
-
-  // Check if account is locked
-  if (user.lockedUntil && new Date(user.lockedUntil) > new Date()) {
-    const retryAfter = Math.ceil((new Date(user.lockedUntil).getTime() - Date.now()) / 1000);
-    return {
-      error: "Account temporarily locked due to too many failed attempts. Please try again later.",
-      retryAfter
-    };
-  }
-
-  if (user.status === "disabled") {
-    return { error: "This account has been disabled. Contact support." };
-  }
-
-  const valid = await verifyPassword(password, user.passwordHash);
-
-  if (!valid) {
-    // Increment failed login attempts
-    const newAttempts = (user.failedLoginAttempts || 0) + 1;
-    const updates: any = {
-      failedLoginAttempts: newAttempts,
-      updatedAt: new Date(),
-    };
-
-    // Lock account if max attempts reached
-    if (newAttempts >= MAX_FAILED_ATTEMPTS) {
-      updates.lockedUntil = new Date(Date.now() + LOCKOUT_DURATION_MS);
+    if (result?.error) {
+      // Handle specific error messages from authorize callback
+      if (result.error.startsWith("RATE_LIMITED:")) {
+        const retryAfter = result.error.split(":")[1];
+        return {
+          error: "Too many login attempts. Please try again later.",
+          retryAfter: parseInt(retryAfter),
+        };
+      }
+      if (result.error.startsWith("LOCKED:")) {
+        const retryAfter = result.error.split(":")[1];
+        return {
+          error: "Account temporarily locked due to too many failed attempts. Please try again later.",
+          retryAfter: parseInt(retryAfter),
+        };
+      }
+      if (result.error === "DISABLED") {
+        return { error: "This account has been disabled. Contact support." };
+      }
+      if (result.error === "INVALID_CREDENTIALS") {
+        return { error: "Invalid email or password" };
+      }
+      return { error: "Invalid email or password" };
     }
 
-    await dbInst
-      .update(users)
-      .set(updates)
-      .where(eq(users.id, user.id));
+    // Success - redirect based on role
+    const session = await signIn("credentials", {
+      email: parsedEmail,
+      password,
+      rememberMe: rememberMeStr,
+      redirect: false,
+    });
 
-    if (newAttempts >= MAX_FAILED_ATTEMPTS) {
-      return {
-        error: "Too many failed attempts. Account locked for 15 minutes.",
-        retryAfter: Math.ceil(LOCKOUT_DURATION_MS / 1000)
-      };
+    // Get the user from the session to determine redirect
+    const { auth } = await import("@/lib/auth-config");
+    const userSession = await auth();
+    const redirectTo = (userSession?.user as any)?.role === "admin" ? "/admin" : "/dashboard";
+    redirect(redirectTo);
+  } catch (error) {
+    if (error instanceof Error && error.message.startsWith("NEXT_REDIRECT")) {
+      throw error; // Re-throw redirect
     }
-
-    return { error: "Invalid email or password" };
+    return { error: "An error occurred during login" };
   }
-
-  // Reset failed login attempts on successful login
-  await dbInst
-    .update(users)
-    .set({
-      failedLoginAttempts: 0,
-      lockedUntil: null,
-      lastLoginAt: new Date(),
-      updatedAt: new Date(),
-    })
-    .where(eq(users.id, user.id));
-
-  const { token } = await createSession(
-    { DB: (process.env as any).DB, SESSION_SECRET: process.env.SESSION_SECRET || "" },
-    user.id,
-  );
-
-  setSessionCookie(token, rememberMe);
-
-  const redirectTo = (user.role === "admin" ? "/admin" : "/dashboard");
-  redirect(redirectTo);
 }

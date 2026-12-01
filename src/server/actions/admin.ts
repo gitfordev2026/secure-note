@@ -2,11 +2,12 @@
 
 import { requireAdmin } from "@/server/auth";
 import { createDb } from "@/db/connection";
-import { users, notes, sessions, auditLogs } from "@/db/schema";
+import { users, notes, authSessions, auditLogs } from "@/db/schema";
 import { eq, desc, and, or, ilike, count, sql } from "drizzle-orm";
-import { userRoleSchema, userStatusSchema, paginationSchema } from "@/validations";
+import { userRoleSchema, userStatusSchema } from "@/validations";
 import type { PaginationMeta } from "@/types";
 import { buildSearchPattern } from "@/lib/utils";
+import { getDBBinding, getSessionSecret } from "@/lib/cloudflare-env";
 
 export interface AdminUser {
   id: string;
@@ -20,6 +21,17 @@ export interface AdminUser {
   lastLoginAt: Date | null;
 }
 
+function getDbEnv() {
+  return {
+    DB: getDBBinding(),
+    SESSION_SECRET: getSessionSecret(),
+  };
+}
+
+type UserRow = typeof users.$inferSelect;
+type NoteCountRow = { userId: string; count: number };
+type CountRow = { count: number };
+
 /** Get paginated list of users with note counts. */
 export async function getAdminUsersAction({
   page = 1,
@@ -31,13 +43,10 @@ export async function getAdminUsersAction({
   search?: string;
 }) {
   await requireAdmin();
-  const db = createDb({
-    DB: (process.env as any).DB,
-    SESSION_SECRET: process.env.SESSION_SECRET || "",
-  });
+  const db = createDb(getDbEnv());
 
   const offset = (page - 1) * pageSize;
-  const conditions = [];
+  const conditions: ReturnType<typeof and>[] = [];
   if (search) {
     const pattern = buildSearchPattern(search);
     conditions.push(or(ilike(users.name, pattern), ilike(users.email, pattern)));
@@ -61,13 +70,13 @@ export async function getAdminUsersAction({
     .from(notes)
     .groupBy(notes.userId);
   const noteCountMap = Object.fromEntries(
-    noteCounts.map((r) => [r.userId, Number((r as any).count)]),
+    noteCounts.map((r: NoteCountRow) => [r.userId, Number(r.count)]),
   );
 
-  const total = Number((totalRes[0] as any).count ?? 0);
+  const total = Number(totalRes[0]?.count ?? 0);
 
   return {
-    users: rows.map((r: any) => ({
+    users: rows.map((r: UserRow) => ({
       id: r.id,
       name: r.name,
       email: r.email,
@@ -85,10 +94,7 @@ export async function getAdminUsersAction({
 /** Get a single admin user detail. */
 export async function getAdminUserAction(id: string) {
   await requireAdmin();
-  const db = createDb({
-    DB: (process.env as any).DB,
-    SESSION_SECRET: process.env.SESSION_SECRET || "",
-  });
+  const db = createDb(getDbEnv());
 
   const [user] = await db.select().from(users).where(eq(users.id, id)).limit(1);
   if (!user) return { error: "User not found" };
@@ -105,7 +111,7 @@ export async function getAdminUserAction(id: string) {
       email: user.email,
       role: user.role,
       status: user.status,
-      noteCount: Number((noteCount[0] as any).count ?? 0),
+      noteCount: Number(noteCount[0]?.count ?? 0),
       createdAt: new Date(user.createdAt),
       updatedAt: new Date(user.updatedAt),
       lastLoginAt: user.lastLoginAt ? new Date(user.lastLoginAt) : null,
@@ -119,10 +125,7 @@ export async function updateUserRoleAction(id: string, role: "user" | "admin") {
   const parsed = userRoleSchema.safeParse({ role });
   if (!parsed.success) return { error: "Invalid role" };
 
-  const db = createDb({
-    DB: (process.env as any).DB,
-    SESSION_SECRET: process.env.SESSION_SECRET || "",
-  });
+  const db = createDb(getDbEnv());
 
   await db.update(users).set({ role, updatedAt: new Date() }).where(eq(users.id, id));
   return { success: true };
@@ -134,15 +137,12 @@ export async function updateUserStatusAction(id: string, status: "active" | "dis
   const parsed = userStatusSchema.safeParse({ status });
   if (!parsed.success) return { error: "Invalid status" };
 
-  const db = createDb({
-    DB: (process.env as any).DB,
-    SESSION_SECRET: process.env.SESSION_SECRET || "",
-  });
+  const db = createDb(getDbEnv());
 
   await db.update(users).set({ status, updatedAt: new Date() }).where(eq(users.id, id));
-  // If disabled, destroy sessions
+  // If disabled, destroy Auth.js sessions
   if (status === "disabled") {
-    await db.delete(sessions).where(eq(sessions.userId, id));
+    await db.delete(authSessions).where(eq(authSessions.userId, id));
   }
   return { success: true };
 }
@@ -150,43 +150,34 @@ export async function updateUserStatusAction(id: string, status: "active" | "dis
 /** Delete a user and their notes. */
 export async function deleteUserAction(id: string) {
   await requireAdmin();
-  const db = createDb({
-    DB: (process.env as any).DB,
-    SESSION_SECRET: process.env.SESSION_SECRET || "",
-  });
 
-  // Get the current admin user from session
-  const { validateSession } = await import("@/lib/auth");
-  const { cookies } = await import("next/headers");
-  const cookieStore = await cookies();
-  const sessionToken = cookieStore.get("noteapp_session")?.value;
+  // Get current admin user from Auth.js session
+  const { auth } = await import("@/lib/auth-config");
+  const session = await auth();
 
-  if (sessionToken) {
-    const validation = await validateSession(
-      { DB: (process.env as any).DB, SESSION_SECRET: process.env.SESSION_SECRET || "" },
-      sessionToken,
-    );
+  if (session?.user?.id) {
+    const adminId = session.user.id;
 
-    if (validation?.user) {
-      const adminId = validation.user.id;
+    // Prevent self-deletion
+    if (adminId === id) {
+      return { error: "You cannot delete your own account" };
+    }
 
-      // Prevent self-deletion
-      if (adminId === id) {
-        return { error: "You cannot delete your own account" };
-      }
+    // Prevent deleting the last admin
+    const db = createDb(getDbEnv());
 
-      // Prevent deleting the last admin
-      const [targetUser] = await db.select().from(users).where(eq(users.id, id)).limit(1);
-      if (targetUser && targetUser.role === "admin") {
-        const adminCount = await db.select({ count: count() }).from(users).where(eq(users.role, "admin"));
-        const totalAdmins = Number((adminCount[0] as any).count ?? 0);
+    const [targetUser] = await db.select().from(users).where(eq(users.id, id)).limit(1);
+    if (targetUser && targetUser.role === "admin") {
+      const adminCount = await db.select({ count: count() }).from(users).where(eq(users.role, "admin"));
+      const totalAdmins = Number(adminCount[0]?.count ?? 0);
 
-        if (totalAdmins <= 1) {
-          return { error: "Cannot delete the last admin user" };
-        }
+      if (totalAdmins <= 1) {
+        return { error: "Cannot delete the last admin user" };
       }
     }
   }
+
+  const db = createDb(getDbEnv());
 
   await db.delete(users).where(eq(users.id, id));
   return { success: true };
@@ -205,6 +196,8 @@ export interface AdminNote {
   user: { id: string; name: string; email: string };
 }
 
+type NoteRow = typeof notes.$inferSelect;
+
 /** Get all notes across all users for admin. */
 export async function getAdminNotesAction({
   page = 1,
@@ -220,13 +213,10 @@ export async function getAdminNotesAction({
   category?: string;
 }) {
   await requireAdmin();
-  const db = createDb({
-    DB: (process.env as any).DB,
-    SESSION_SECRET: process.env.SESSION_SECRET || "",
-  });
+  const db = createDb(getDbEnv());
 
   const offset = (page - 1) * pageSize;
-  const conditions = [];
+  const conditions: ReturnType<typeof and>[] = [];
   if (userId) conditions.push(eq(notes.userId, userId));
   if (category) conditions.push(eq(notes.category, category));
   if (search) {
@@ -246,10 +236,10 @@ export async function getAdminNotesAction({
     db.select({ count: count() }).from(notes).where(allConditions),
   ]);
 
-  const total = Number((totalRes[0] as any).count ?? 0);
+  const total = Number(totalRes[0]?.count ?? 0);
 
   return {
-    notes: rows.map((r: any) => ({
+    notes: rows.map((r: NoteRow) => ({
       id: r.id,
       title: r.title,
       content: r.content,
@@ -265,6 +255,8 @@ export async function getAdminNotesAction({
   };
 }
 
+type AuditLogRow = typeof auditLogs.$inferSelect;
+
 /** Get audit logs. */
 export async function getAuditLogsAction({
   page = 1,
@@ -274,10 +266,7 @@ export async function getAuditLogsAction({
   pageSize?: number;
 }) {
   await requireAdmin();
-  const db = createDb({
-    DB: (process.env as any).DB,
-    SESSION_SECRET: process.env.SESSION_SECRET || "",
-  });
+  const db = createDb(getDbEnv());
 
   const offset = (page - 1) * pageSize;
   const [rows, totalRes] = await Promise.all([
@@ -286,7 +275,7 @@ export async function getAuditLogsAction({
   ]);
 
   return {
-    logs: rows.map((r: any) => ({
+    logs: rows.map((r: AuditLogRow) => ({
       id: r.id,
       adminId: r.adminId,
       action: r.action,
@@ -295,29 +284,26 @@ export async function getAuditLogsAction({
       details: r.details ? JSON.parse(r.details) : null,
       createdAt: new Date(r.createdAt),
     })),
-    pagination: { page, pageSize, total: Number((totalRes[0] as any).count ?? 0), totalPages: Math.ceil(Number((totalRes[0] as any).count ?? 0) / pageSize) } as PaginationMeta,
+    pagination: { page, pageSize, total: Number(totalRes[0]?.count ?? 0), totalPages: Math.ceil(Number(totalRes[0]?.count ?? 0) / pageSize) } as PaginationMeta,
   };
 }
 
 /** Get admin dashboard stats. */
 export async function getAdminStatsAction() {
   await requireAdmin();
-  const db = createDb({
-    DB: (process.env as any).DB,
-    SESSION_SECRET: process.env.SESSION_SECRET || "",
-  });
+  const db = createDb(getDbEnv());
 
   const [totalUsers] = await db.select({ count: count() }).from(users);
   const [totalNotes] = await db.select({ count: count() }).from(notes);
   const [activeUsers] = await db.select({ count: count() }).from(users).where(eq(users.status, "active"));
-  const recentUsers = (await db.select().from(users).orderBy(desc(users.createdAt)).limit(5)) as any[];
-  const recentNotes = (await db.select().from(notes).orderBy(desc(notes.createdAt)).limit(5)) as any[];
+  const recentUsers = await db.select().from(users).orderBy(desc(users.createdAt)).limit(5);
+  const recentNotes = await db.select().from(notes).orderBy(desc(notes.createdAt)).limit(5);
 
   return {
-    totalUsers: Number((totalUsers as any).count ?? 0),
-    totalNotes: Number((totalNotes as any).count ?? 0),
-    activeUsers: Number((activeUsers as any).count ?? 0),
-    recentUsers: recentUsers.map((r: any) => ({ id: r.id, name: r.name, email: r.email, createdAt: new Date(r.createdAt) })),
-    recentNotes: recentNotes.map((r: any) => ({ id: r.id, title: r.title, userId: r.userId, createdAt: new Date(r.createdAt) })),
+    totalUsers: Number(totalUsers?.count ?? 0),
+    totalNotes: Number(totalNotes?.count ?? 0),
+    activeUsers: Number(activeUsers?.count ?? 0),
+    recentUsers: recentUsers.map((r: UserRow) => ({ id: r.id, name: r.name, email: r.email, createdAt: new Date(r.createdAt) })),
+    recentNotes: recentNotes.map((r: NoteRow) => ({ id: r.id, title: r.title, userId: r.userId, createdAt: new Date(r.createdAt) })),
   };
 }

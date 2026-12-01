@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "functions": {
+    "/api/admin/audit-logs": {},
+    "/api/admin/notes": {},
+    "/api/admin/notes/[id]": {},
+    "/api/admin/stats": {},
+    "/api/admin/users": {},
+    "/api/admin/users/[id]": {},
+    "/api/ai/enhance": {},
+    "/api/csrf-token": {},
+    "/api/notes": {},
+    "/api/notes/[id]": {},
+    "/api/notes/export": {}
+  }
+}

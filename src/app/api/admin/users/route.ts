@@ -3,14 +3,22 @@ export const runtime = "nodejs";
 import { NextResponse } from "next/server";
 import { requireAdmin } from "@/server/auth";
 import { createDb } from "@/db/connection";
-import { users, notes, sessions } from "@/db/schema";
+import { users, notes } from "@/db/schema";
 import { eq, and, or, ilike, count, desc } from "drizzle-orm";
 import { userRoleSchema, userStatusSchema, paginationSchema } from "@/validations";
 import { buildSearchPattern } from "@/lib/utils";
+import { getDBBinding, getSessionSecret } from "@/lib/cloudflare-env";
 
-interface RouteParams {
-  params: Promise<{ id: string }>;
+function getDbEnv() {
+  return {
+    DB: getDBBinding(),
+    SESSION_SECRET: getSessionSecret(),
+  };
 }
+
+type UserRow = typeof users.$inferSelect;
+type NoteCountRow = { userId: string; count: number };
+type CountRow = { count: number };
 
 /** GET /api/admin/users - list users with optional search */
 export async function GET(request: Request) {
@@ -21,13 +29,10 @@ export async function GET(request: Request) {
     const pageSize = Math.min(Number(searchParams.get("pageSize")) || 20, 100);
     const search = searchParams.get("search") || undefined;
 
-    const db = createDb({
-      DB: (process.env as any).DB,
-      SESSION_SECRET: process.env.SESSION_SECRET || "",
-    });
+    const db = createDb(getDbEnv());
 
     const offset = (page - 1) * pageSize;
-    const conditions = [];
+    const conditions: ReturnType<typeof and>[] = [];
     if (search) {
       const pattern = buildSearchPattern(search);
       conditions.push(or(ilike(users.name, pattern), ilike(users.email, pattern)));
@@ -50,13 +55,13 @@ export async function GET(request: Request) {
       .from(notes)
       .groupBy(notes.userId);
     const noteCountMap = Object.fromEntries(
-      noteCounts.map((r) => [r.userId, Number((r as any).count)]),
+      noteCounts.map((r: NoteCountRow) => [r.userId, Number(r.count)]),
     );
 
-    const total = Number((totalRes[0] as any).count ?? 0);
+    const total = Number(totalRes[0]?.count ?? 0);
 
     return NextResponse.json({
-      users: rows.map((r: any) => ({
+      users: rows.map((r: UserRow) => ({
         id: r.id,
         name: r.name,
         email: r.email,
@@ -69,8 +74,9 @@ export async function GET(request: Request) {
       })),
       pagination: { page, pageSize, total, totalPages: Math.ceil(total / pageSize) },
     });
-  } catch (e: any) {
-    return NextResponse.json({ error: e.message || "Forbidden" }, { status: 403 });
+  } catch (e: unknown) {
+    const message = e instanceof Error ? e.message : "Forbidden";
+    return NextResponse.json({ error: message }, { status: 403 });
   }
 }
 

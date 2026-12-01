@@ -4,6 +4,7 @@ import {
   integer,
   index,
   uniqueIndex,
+  primaryKey,
 } from "drizzle-orm/sqlite-core";
 import { sql } from "drizzle-orm";
 
@@ -15,7 +16,11 @@ export const users = sqliteTable(
       .$default(() => crypto.randomUUID()),
     name: text("name").notNull(),
     email: text("email").notNull(),
-    passwordHash: text("password_hash").notNull(),
+    emailVerified: integer("email_verified", { mode: "timestamp" }),
+    image: text("image"),
+    // Auth.js credentials provider stores hashed password here
+    password: text("password"),
+    // Custom fields for our app
     role: text("role", { enum: ["user", "admin"] })
       .notNull()
       .default("user"),
@@ -38,6 +43,65 @@ export const users = sqliteTable(
   }),
 );
 
+// Auth.js accounts table (for OAuth providers)
+export const accounts = sqliteTable(
+  "accounts",
+  {
+    id: text("id")
+      .primaryKey()
+      .$default(() => crypto.randomUUID()),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    type: text("type").notNull(),
+    provider: text("provider").notNull(),
+    providerAccountId: text("provider_account_id").notNull(),
+    refresh_token: text("refresh_token"),
+    access_token: text("access_token"),
+    expires_at: integer("expires_at"),
+    token_type: text("token_type"),
+    scope: text("scope"),
+    id_token: text("id_token"),
+    session_state: text("session_state"),
+  },
+  (table) => ({
+    providerIdx: uniqueIndex("accounts_provider_idx").on(
+      table.provider,
+      table.providerAccountId,
+    ),
+    userIdIdx: index("accounts_user_id_idx").on(table.userId),
+  }),
+);
+
+// Auth.js sessions table (replaces custom sessions)
+// sessionToken must be primary key for Auth.js compatibility
+export const authSessions = sqliteTable(
+  "auth_sessions",
+  {
+    sessionToken: text("session_token").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    expires: integer("expires", { mode: "timestamp" }).notNull(),
+  },
+  (table) => ({
+    userIdIdx: index("auth_sessions_user_id_idx").on(table.userId),
+  }),
+);
+
+// Auth.js verification tokens table
+export const verificationTokens = sqliteTable(
+  "verification_tokens",
+  {
+    identifier: text("identifier").notNull(),
+    token: text("token").notNull().unique(),
+    expires: integer("expires", { mode: "timestamp" }).notNull(),
+  },
+  (table) => ({
+    pk: primaryKey({ columns: [table.identifier, table.token] }),
+  }),
+);
+
 export const notes = sqliteTable(
   "notes",
   {
@@ -50,7 +114,7 @@ export const notes = sqliteTable(
     title: text("title").notNull().default("Untitled"),
     content: text("content").notNull().default(""),
     category: text("category"),
-    tags: text("tags"), // JSON array string
+    tags: text("tags"), // JSON array string (legacy, will be removed after migration)
     isPinned: integer("is_pinned", { mode: "boolean" }).notNull().default(false),
     isArchived: integer("is_archived", { mode: "boolean" }).notNull().default(false),
     createdAt: integer("created_at", { mode: "timestamp" })
@@ -67,6 +131,23 @@ export const notes = sqliteTable(
   }),
 );
 
+// Note Tags junction table (normalized tags for efficient querying)
+export const noteTags = sqliteTable(
+  "note_tags",
+  {
+    noteId: text("note_id")
+      .notNull()
+      .references((): any => notes.id, { onDelete: "cascade" }),
+    tag: text("tag").notNull(),
+  },
+  (table) => ({
+    pk: primaryKey({ columns: [table.noteId, table.tag] }),
+    tagIdx: index("note_tags_tag_idx").on(table.tag),
+  }),
+);
+
+// Legacy sessions table (keep for migration period, will be removed)
+// This is our custom sessions table with hashed tokens
 export const sessions = sqliteTable(
   "sessions",
   {

@@ -5,6 +5,14 @@ import { requireAdmin } from "@/server/auth";
 import { createDb } from "@/db/connection";
 import { auditLogs, users } from "@/db/schema";
 import { desc, count, eq } from "drizzle-orm";
+import { getDBBinding, getSessionSecret } from "@/lib/cloudflare-env";
+
+function getDbEnv() {
+  return {
+    DB: getDBBinding(),
+    SESSION_SECRET: getSessionSecret(),
+  };
+}
 
 export async function GET(request: Request) {
   try {
@@ -13,10 +21,7 @@ export async function GET(request: Request) {
     const page = Number(searchParams.get("page")) || 1;
     const pageSize = Math.min(Number(searchParams.get("pageSize")) || 20, 100);
 
-    const db = createDb({
-      DB: (process.env as any).DB,
-      SESSION_SECRET: process.env.SESSION_SECRET || "",
-    });
+    const db = createDb(getDbEnv());
 
     const offset = (page - 1) * pageSize;
 

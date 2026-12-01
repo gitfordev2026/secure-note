@@ -1,140 +1,67 @@
-export const runtime = "nodejs";
-
-import { NextResponse } from "next/server";
-import { verifyPassword, createSession } from "@/lib/auth";
-import { cookies } from "next/headers";
+import { NextRequest, NextResponse } from "next/server";
 import { loginSchema } from "@/validations";
-import { createDb } from "@/db/connection";
-import { users } from "@/db/schema";
-import { eq } from "drizzle-orm";
-import { checkRateLimit, getClientIdentifier, rateLimiters } from "@/lib/rate-limit";
-import { createErrorResponse } from "@/lib/utils";
-import { withCsrfProtection } from "@/lib/csrf-middleware";
-import { generateCsrfToken, setCsrfCookie } from "@/lib/csrf";
+import { validateCsrfToken, CSRF_COOKIE_NAME } from "@/lib/csrf";
 
-async function handler(request: Request): Promise<Response> {
+// Parse cookies from request headers (works in Cloudflare Workers)
+function parseCookies(request: NextRequest): Record<string, string> {
+  const cookieHeader = request.headers.get("Cookie") || "";
+  const cookies: Record<string, string> = {};
+  cookieHeader.split(";").forEach((cookie) => {
+    const [name, ...rest] = cookie.trim().split("=");
+    if (name && rest.length > 0) {
+      cookies[name] = rest.join("=");
+    }
+  });
+  return cookies;
+}
+
+export async function POST(request: NextRequest) {
   try {
-    // Rate limiting by IP
-    const identifier = getClientIdentifier(request, "/api/auth/login");
-    const rateLimit = checkRateLimit(identifier, rateLimiters.auth);
-    if (!rateLimit.allowed) {
+    // Validate CSRF token - check both custom and Auth.js cookies
+    const parsedCookies = parseCookies(request);
+    const cookieToken = parsedCookies[CSRF_COOKIE_NAME] ?? parsedCookies["__Host-authjs.csrf-token"] ?? null;
+    const csrfValidation = validateCsrfToken(request.headers, cookieToken);
+    if (!csrfValidation.valid) {
       return NextResponse.json(
-        { error: "Too many login attempts. Please try again later.", retryAfter: rateLimit.retryAfter },
-        { status: 429 },
+        { error: csrfValidation.error || "Invalid CSRF token" },
+        { status: 403 }
       );
     }
 
     const body = await request.json();
     const parsed = loginSchema.safeParse(body);
+
     if (!parsed.success) {
       const first = parsed.error.issues?.[0];
       return NextResponse.json(
-        { error: first ? (first as any).message : "Invalid input" },
-        { status: 400 },
+        { error: first?.message ?? "Invalid input" },
+        { status: 400 }
       );
     }
 
     const { email, password, rememberMe } = parsed.data;
 
-    const db = createDb({
-      DB: (process.env as any).DB,
-      SESSION_SECRET: process.env.SESSION_SECRET || "",
-    });
+    // For login, we should use the standard Auth.js callback endpoint
+    // This custom API is a fallback - in practice, the client should POST to /api/auth/callback/credentials
+    // But for API consistency, we return the redirect URL
+    const callbackUrl = new URL("/api/auth/callback/credentials", request.url);
+    callbackUrl.searchParams.set("email", email);
+    callbackUrl.searchParams.set("password", password);
+    callbackUrl.searchParams.set("rememberMe", rememberMe ? "true" : "false");
+    callbackUrl.searchParams.set("csrfToken", cookieToken || "");
+    callbackUrl.searchParams.set("redirect", "false");
+    callbackUrl.searchParams.set("callbackUrl", "/dashboard");
 
-    const [user] = await db
-      .select()
-      .from(users)
-      .where(eq(users.email, email))
-      .limit(1);
-
-    // Check if account is locked
-    if (user && user.lockedUntil && new Date(user.lockedUntil) > new Date()) {
-      const retryAfter = Math.ceil((new Date(user.lockedUntil).getTime() - Date.now()) / 1000);
-      return NextResponse.json(
-        { error: "Account temporarily locked due to too many failed attempts. Please try again later.", retryAfter },
-        { status: 429 }
-      );
-    }
-
-    if (!user) {
-      return NextResponse.json({ error: "Invalid email or password" }, { status: 401 });
-    }
-
-    if (user.status === "disabled") {
-      return NextResponse.json({ error: "This account has been disabled." }, { status: 403 });
-    }
-
-    const valid = await verifyPassword(password, user.passwordHash);
-    if (!valid) {
-      // Increment failed login attempts
-      const newAttempts = (user.failedLoginAttempts || 0) + 1;
-      const updates: any = {
-        failedLoginAttempts: newAttempts,
-        updatedAt: new Date(),
-      };
-
-      // Lock account if max attempts reached
-      const MAX_FAILED_ATTEMPTS = 5;
-      const LOCKOUT_DURATION_MS = 15 * 60 * 1000;
-      if (newAttempts >= MAX_FAILED_ATTEMPTS) {
-        updates.lockedUntil = new Date(Date.now() + LOCKOUT_DURATION_MS);
-      }
-
-      await db.update(users).set(updates).where(eq(users.id, user.id));
-
-      if (newAttempts >= MAX_FAILED_ATTEMPTS) {
-        return NextResponse.json(
-          { error: "Too many failed attempts. Account locked for 15 minutes.", retryAfter: Math.ceil(LOCKOUT_DURATION_MS / 1000) },
-          { status: 429 }
-        );
-      }
-
-      return NextResponse.json({ error: "Invalid email or password" }, { status: 401 });
-    }
-
-    // Reset failed login attempts on successful login
-    await db
-      .update(users)
-      .set({
-        failedLoginAttempts: 0,
-        lockedUntil: null,
-        lastLoginAt: new Date(),
-        updatedAt: new Date(),
-      })
-      .where(eq(users.id, user.id));
-
-    const { token } = await createSession(
-      { DB: (process.env as any).DB, SESSION_SECRET: process.env.SESSION_SECRET || "" },
-      user.id,
-    );
-
-    const cookieStore = await cookies();
-    const maxAge = rememberMe ? 30 * 24 * 60 * 60 : 7 * 24 * 60 * 60;
-    cookieStore.set("noteapp_session", token, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "lax",
-      path: "/",
-      maxAge,
-    });
-
-    await db.update(users).set({ lastLoginAt: new Date() }).where(eq(users.id, user.id));
-
-    const redirectTo = user.role === "admin" ? "/admin" : "/dashboard";
-    const response = NextResponse.json({
+    return NextResponse.json({
       success: true,
-      redirectTo,
-      user: { id: user.id, name: user.name, email: user.email, role: user.role },
+      redirectTo: callbackUrl.toString(),
     });
-
-    // Rotate CSRF token after successful auth
-    const csrfToken = generateCsrfToken();
-    setCsrfCookie(response, csrfToken);
-
-    return response;
-  } catch (e: any) {
-    return createErrorResponse(e, 500);
+  } catch (e: unknown) {
+    console.error("Login error:", e);
+    const errorMessage = e instanceof Error ? e.message : "Unknown error";
+    return NextResponse.json(
+      { error: `Login failed: ${errorMessage}` },
+      { status: 500 }
+    );
   }
 }
-
-export const POST = withCsrfProtection(handler);

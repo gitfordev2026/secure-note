@@ -6,6 +6,14 @@ import { createDb } from "@/db/connection";
 import { notes } from "@/db/schema";
 import { eq, desc } from "drizzle-orm";
 import { exportNotes, getExportFilename, type ExportFormat } from "@/lib/export";
+import { getDBBinding, getSessionSecret } from "@/lib/cloudflare-env";
+
+function getDbEnv() {
+  return {
+    DB: getDBBinding(),
+    SESSION_SECRET: getSessionSecret(),
+  };
+}
 
 export async function GET(request: Request) {
   try {
@@ -13,10 +21,7 @@ export async function GET(request: Request) {
     const { searchParams } = new URL(request.url);
     const format = (searchParams.get("format") || "json") as ExportFormat;
 
-    const db = createDb({
-      DB: (process.env as any).DB,
-      SESSION_SECRET: process.env.SESSION_SECRET || "",
-    });
+    const db = createDb(getDbEnv());
 
     const allNotes = await db
       .select()

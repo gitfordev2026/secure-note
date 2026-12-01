@@ -1,0 +1,244 @@
+{
+  "node": {
+    "00b5f75c9dee694be7f3e73cc6bef73e47ac10495e": {
+      "workers": {
+        "app/api/admin/audit-logs/route": {
+          "moduleId": 30261,
+          "async": false
+        },
+        "app/api/admin/notes/[id]/route": {
+          "moduleId": 30168,
+          "async": false
+        },
+        "app/api/admin/notes/route": {
+          "moduleId": 75412,
+          "async": false
+        },
+        "app/api/admin/stats/route": {
+          "moduleId": 13387,
+          "async": false
+        },
+        "app/api/admin/users/route": {
+          "moduleId": 30955,
+          "async": false
+        },
+        "app/api/ai/enhance/route": {
+          "moduleId": 40971,
+          "async": false
+        },
+        "app/api/notes/[id]/route": {
+          "moduleId": 34207,
+          "async": false
+        },
+        "app/api/notes/export/route": {
+          "moduleId": 9910,
+          "async": false
+        },
+        "app/api/notes/route": {
+          "moduleId": 44040,
+          "async": false
+        }
+      },
+      "filename": "src/server/auth.ts",
+      "exportedName": "getSession"
+    },
+    "00b6f95aaff968c237e665a14f73c80b4a36926d17": {
+      "workers": {
+        "app/api/admin/audit-logs/route": {
+          "moduleId": 30261,
+          "async": false
+        },
+        "app/api/admin/notes/[id]/route": {
+          "moduleId": 30168,
+          "async": false
+        },
+        "app/api/admin/notes/route": {
+          "moduleId": 75412,
+          "async": false
+        },
+        "app/api/admin/stats/route": {
+          "moduleId": 13387,
+          "async": false
+        },
+        "app/api/admin/users/route": {
+          "moduleId": 30955,
+          "async": false
+        },
+        "app/api/ai/enhance/route": {
+          "moduleId": 40971,
+          "async": false
+        },
+        "app/api/notes/[id]/route": {
+          "moduleId": 34207,
+          "async": false
+        },
+        "app/api/notes/export/route": {
+          "moduleId": 9910,
+          "async": false
+        },
+        "app/api/notes/route": {
+          "moduleId": 44040,
+          "async": false
+        }
+      },
+      "filename": "src/server/auth.ts",
+      "exportedName": "requireUser"
+    },
+    "00c79c6f5922d1faa0a34c0ab3644d1d5c13a2c1cd": {
+      "workers": {
+        "app/api/admin/audit-logs/route": {
+          "moduleId": 30261,
+          "async": false
+        },
+        "app/api/admin/notes/[id]/route": {
+          "moduleId": 30168,
+          "async": false
+        },
+        "app/api/admin/notes/route": {
+          "moduleId": 75412,
+          "async": false
+        },
+        "app/api/admin/stats/route": {
+          "moduleId": 13387,
+          "async": false
+        },
+        "app/api/admin/users/route": {
+          "moduleId": 30955,
+          "async": false
+        },
+        "app/api/ai/enhance/route": {
+          "moduleId": 40971,
+          "async": false
+        },
+        "app/api/notes/[id]/route": {
+          "moduleId": 34207,
+          "async": false
+        },
+        "app/api/notes/export/route": {
+          "moduleId": 9910,
+          "async": false
+        },
+        "app/api/notes/route": {
+          "moduleId": 44040,
+          "async": false
+        }
+      },
+      "filename": "src/server/auth.ts",
+      "exportedName": "getCurrentUser"
+    },
+    "00e4050fe389fc69f48e1eb3cecef419e725310d91": {
+      "workers": {
+        "app/api/admin/audit-logs/route": {
+          "moduleId": 30261,
+          "async": false
+        },
+        "app/api/admin/notes/[id]/route": {
+          "moduleId": 30168,
+          "async": false
+        },
+        "app/api/admin/notes/route": {
+          "moduleId": 75412,
+          "async": false
+        },
+        "app/api/admin/stats/route": {
+          "moduleId": 13387,
+          "async": false
+        },
+        "app/api/admin/users/route": {
+          "moduleId": 30955,
+          "async": false
+        },
+        "app/api/ai/enhance/route": {
+          "moduleId": 40971,
+          "async": false
+        },
+        "app/api/notes/[id]/route": {
+          "moduleId": 34207,
+          "async": false
+        },
+        "app/api/notes/export/route": {
+          "moduleId": 9910,
+          "async": false
+        },
+        "app/api/notes/route": {
+          "moduleId": 44040,
+          "async": false
+        }
+      },
+      "filename": "src/server/auth.ts",
+      "exportedName": "requireAdmin"
+    },
+    "0045d1078345a5956482a6977f44a7f6bf3c2fe585": {
+      "workers": {
+        "app/(app)/dashboard/page": {
+          "moduleId": 92504,
+          "async": false
+        }
+      },
+      "filename": "src/server/actions/notes.ts",
+      "exportedName": "getNotesStatsAction"
+    },
+    "402de10177aaa8a1fa419a7617ddf88752e407cc9d": {
+      "workers": {
+        "app/(app)/notes/page": {
+          "moduleId": 50002,
+          "async": false
+        }
+      },
+      "filename": "src/server/actions/notes.ts",
+      "exportedName": "getNotesAction"
+    },
+    "400e3748ee106d92e481ac3cfe48fc3131e1b6a564": {
+      "workers": {
+        "app/(app)/notes/page": {
+          "moduleId": 50002,
+          "async": false
+        }
+      },
+      "filename": "src/server/actions/notes.ts",
+      "exportedName": "deleteNoteAction"
+    },
+    "4059f35ea5a3a5bdab6c5872d82d59da8475048b80": {
+      "workers": {
+        "app/(app)/notes/page": {
+          "moduleId": 50002,
+          "async": false
+        }
+      },
+      "filename": "src/server/actions/notes.ts",
+      "exportedName": "togglePinNoteAction"
+    },
+    "4015dfa0c0dde533d2448239a67fc24f4f0effc5ff": {
+      "workers": {
+        "app/(app)/notes/[id]/edit/page": {
+          "moduleId": 30665,
+          "async": false
+        }
+      },
+      "filename": "src/server/actions/notes.ts",
+      "exportedName": "getNoteByIdAction"
+    },
+    "60f033860681a47f085e481e9777c66c8b4f08ce33": {
+      "workers": {
+        "app/(app)/notes/[id]/edit/page": {
+          "moduleId": 30665,
+          "async": false
+        }
+      },
+      "filename": "src/server/actions/notes.ts",
+      "exportedName": "updateNoteAction"
+    },
+    "40bb971e0119e260001befad00960f4b02c2fe7bfb": {
+      "workers": {
+        "app/(app)/notes/new/page": {
+          "moduleId": 22743,
+          "async": false
+        }
+      },
+      "filename": "src/server/actions/notes.ts",
+      "exportedName": "createNoteAction"
+    }
+  },
+  "edge": {},
+  "encryptionKey": "YuGqmWq5fry/rcWuZbe9ToPoZhg4Ag6iMx67XbOkuhk="
+}

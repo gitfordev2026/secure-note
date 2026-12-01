@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { createNoteAction } from "@/server/actions/notes";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -23,6 +24,7 @@ interface AIEnhancementState {
 }
 
 export default function NewNotePage() {
+  const router = useRouter();
   const [title, setTitle] = useState("");
   const [content, setContent] = useState("");
   const [category, setCategory] = useState("");
@@ -44,6 +46,7 @@ export default function NewNotePage() {
 
     const tagList = tags.split(",").map((t) => t.trim()).filter(Boolean);
 
+    console.log("=== NEWNOTE DEBUG: Submitting new note");
     const res = await createNoteAction({
       title,
       content,
@@ -52,12 +55,18 @@ export default function NewNotePage() {
       isPinned,
       isArchived,
     });
+    console.log("=== NEWNOTE DEBUG: Create response keys:", Object.keys(res), "success:", res.success, "hasNote:", !!res.note, "noteId:", res.note?.id);
 
     setIsPending(false);
 
     if (res.error) {
+      console.log("=== NEWNOTE DEBUG: Create error:", res.error);
       setMessage({ type: "error", text: res.error });
+    } else if (res.success && res.note) {
+      console.log("=== NEWNOTE DEBUG: Redirecting to:", `/notes/${res.note.id}`);
+      router.push(`/notes/${res.note.id}`);
     } else {
+      console.log("=== NEWNOTE DEBUG: No note in response, showing success message. res:", JSON.stringify(res));
       setMessage({ type: "success", text: "Note created successfully!" });
       setTitle("");
       setContent("");

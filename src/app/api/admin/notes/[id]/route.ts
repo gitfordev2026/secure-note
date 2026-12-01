@@ -5,19 +5,24 @@ import { requireAdmin } from "@/server/auth";
 import { createDb } from "@/db/connection";
 import { notes, users } from "@/db/schema";
 import { eq, and } from "drizzle-orm";
+import { getDBBinding, getSessionSecret } from "@/lib/cloudflare-env";
 
 interface RouteParams {
   params: Promise<{ id: string }>;
+}
+
+function getDbEnv() {
+  return {
+    DB: getDBBinding(),
+    SESSION_SECRET: getSessionSecret(),
+  };
 }
 
 export async function GET(request: Request, { params }: RouteParams) {
   try {
     await requireAdmin();
     const { id } = await params;
-    const db = createDb({
-      DB: (process.env as any).DB,
-      SESSION_SECRET: process.env.SESSION_SECRET || "",
-    });
+    const db = createDb(getDbEnv());
 
     const [note] = await db.select().from(notes).where(eq(notes.id, id)).limit(1);
     if (!note) {
@@ -43,10 +48,7 @@ export async function PUT(request: Request, { params }: RouteParams) {
     await requireAdmin();
     const { id } = await params;
     const body = await request.json();
-    const db = createDb({
-      DB: (process.env as any).DB,
-      SESSION_SECRET: process.env.SESSION_SECRET || "",
-    });
+    const db = createDb(getDbEnv());
 
     const [existing] = await db.select().from(notes).where(eq(notes.id, id)).limit(1);
     if (!existing) {
@@ -67,10 +69,7 @@ export async function DELETE(request: Request, { params }: RouteParams) {
   try {
     await requireAdmin();
     const { id } = await params;
-    const db = createDb({
-      DB: (process.env as any).DB,
-      SESSION_SECRET: process.env.SESSION_SECRET || "",
-    });
+    const db = createDb(getDbEnv());
 
     const [existing] = await db.select().from(notes).where(eq(notes.id, id)).limit(1);
     if (!existing) {
